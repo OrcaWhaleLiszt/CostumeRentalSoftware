@@ -102,6 +102,17 @@
   flex: 1;
 }
 
+.form-group-quarter {
+  flex: 0 0 25%;
+  min-width: 0;
+  margin-right: 12px;
+}
+
+.form-group-three-quarters {
+  flex: 1;
+  min-width: 0;
+}
+
 .form-group-half .form-label {
   display: block;
   margin-bottom: 6px;
@@ -373,6 +384,23 @@
   min-width: 120px;
 }
 
+/* Make Vista and Estado share the same row on mobile */
+.filter-group:first-child {
+  flex: 0 0 calc(50% - 6px);
+  min-width: 100px;
+}
+
+.filter-group:nth-child(2) {
+  flex: 0 0 calc(50% - 6px);
+  min-width: 100px;
+}
+
+/* Search takes full width on its own row */
+.filter-group:last-child {
+  flex: 1 1 100%;
+  min-width: 200px;
+}
+
 .filter-label {
   display: block;
   font-size: 12px;
@@ -501,8 +529,8 @@
 }
 
 .record-card.en-renta {
-  border-left-color: #ff9800;
-  background: linear-gradient(135deg, rgba(255, 152, 0, 0.05) 0%, white 100%);
+  border-left-color: #4caf50;
+  background: linear-gradient(135deg, rgba(76, 175, 80, 0.05) 0%, white 100%);
 }
 
 .record-card.en-renta-tarde {
@@ -619,8 +647,8 @@
 }
 
 .status-badge.en-renta {
-  background: #fff3e0;
-  color: #f57c00;
+  background: #e8f5e8;
+  color: #2e7d32;
 }
 
 .status-badge.en-renta-tarde {
@@ -649,6 +677,21 @@
   font-size: 14px;
   color: #666;
   margin-bottom: 4px;
+}
+
+.phone-link {
+  color: #2196f3;
+  text-decoration: none;
+  transition: color 0.2s ease;
+}
+
+.phone-link:hover {
+  color: #1976d2;
+  text-decoration: underline;
+}
+
+.phone-link:active {
+  color: #0d47a1;
 }
 
 .card-description {

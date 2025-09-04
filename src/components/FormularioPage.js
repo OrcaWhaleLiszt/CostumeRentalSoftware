@@ -3,6 +3,7 @@ import { Printer } from 'lucide-react';
 
 const FormularioPage = ({ mode, onAddRecord }) => {
   const [formData, setFormData] = useState({
+    ticketNumber: '',
     fullName: '',
     costumeDescription: '',
     amountOfArticles: 0,
@@ -15,6 +16,7 @@ const FormularioPage = ({ mode, onAddRecord }) => {
     paymentType: 'Cash',
     fullyPaid: true,
     adelanto: '',
+    areaCode: '+52',
     phoneNumber: '',
     address: ''
   });
@@ -46,6 +48,7 @@ const FormularioPage = ({ mode, onAddRecord }) => {
     setSubmittedData(null);
     // Reset form
     setFormData({
+      ticketNumber: '',
       fullName: '',
       costumeDescription: '',
       amountOfArticles: 0,
@@ -58,6 +61,7 @@ const FormularioPage = ({ mode, onAddRecord }) => {
       paymentType: 'Cash',
       fullyPaid: true,
       adelanto: '',
+      areaCode: '+52',
       phoneNumber: '',
       address: ''
     });
@@ -193,7 +197,7 @@ const FormularioPage = ({ mode, onAddRecord }) => {
           
           <div className="summary-field">
             <div className="summary-field-label">Teléfono</div>
-            <div className="summary-field-value">{submittedData.phoneNumber}</div>
+            <div className="summary-field-value">{submittedData.areaCode} {submittedData.phoneNumber}</div>
           </div>
           
           {submittedData.address && (
@@ -214,6 +218,19 @@ const FormularioPage = ({ mode, onAddRecord }) => {
   return (
     <div className="form-container">
       <form onSubmit={handleSubmit}>
+        <div className="form-group">
+          <label className="form-label">Ticket # *</label>
+          <input
+            type="text"
+            name="ticketNumber"
+            value={formData.ticketNumber}
+            onChange={handleInputChange}
+            className="form-input"
+            placeholder="Ej: 2024010001"
+            required
+          />
+        </div>
+
         <div className="form-group">
           <label className="form-label">Nombre Completo *</label>
           <input
@@ -240,7 +257,7 @@ const FormularioPage = ({ mode, onAddRecord }) => {
 
         <div className="form-row">
           <div className="form-group-half">
-            <label className="form-label">Cantidad de Artículos *</label>
+            <label className="form-label">Artículos *</label>
             <input
               type="number"
               name="amountOfArticles"
@@ -254,14 +271,14 @@ const FormularioPage = ({ mode, onAddRecord }) => {
           </div>
           
           <div className="form-group-half">
-            <label className="form-label">Talla de Traje (Opcional)</label>
+            <label className="form-label">Talla</label>
             <input
               type="text"
               name="costumeSize"
               value={formData.costumeSize}
               onChange={handleInputChange}
               className="form-input"
-              placeholder="Ej: M, L, XL"
+              placeholder="S, M, L"
             />
           </div>
         </div>
@@ -319,7 +336,7 @@ const FormularioPage = ({ mode, onAddRecord }) => {
                     id="fullyPaid"
                   />
                   <label htmlFor="fullyPaid" className="checkbox-label">
-                    Monto Liquidado?
+                    Liquidado?
                   </label>
                 </div>
               </div>
@@ -357,7 +374,7 @@ const FormularioPage = ({ mode, onAddRecord }) => {
 
             <div className="form-row">
               <div className="form-group-half">
-                <label className="form-label">Tipo de Depósito *</label>
+                <label className="form-label">Depósito *</label>
                 <select
                   name="depositType"
                   value={formData.depositType}
@@ -367,7 +384,7 @@ const FormularioPage = ({ mode, onAddRecord }) => {
                 >
                   <option value="INE">INE</option>
                   <option value="Efectivo">Efectivo</option>
-                  <option value="Licencia">Licencia de Conducir</option>
+                  <option value="Licencia">Licencia</option>
                   <option value="Pasaporte">Pasaporte</option>
                   <option value="Otro">Otro</option>
                 </select>
@@ -408,18 +425,32 @@ const FormularioPage = ({ mode, onAddRecord }) => {
           </div>
         )}
 
-        <div className="form-group">
-          <label className="form-label">
-            Número de Teléfono {mode === 'ventas' ? '(Opcional)' : '*'}
-          </label>
-          <input
-            type="tel"
-            name="phoneNumber"
-            value={formData.phoneNumber}
-            onChange={handleInputChange}
-            className="form-input"
-            required={mode === 'rentas'}
-          />
+        <div className="form-row">
+          <div className="form-group-quarter">
+            <label className="form-label">Código</label>
+            <input
+              type="text"
+              name="areaCode"
+              value={formData.areaCode}
+              onChange={handleInputChange}
+              className="form-input"
+              placeholder="+52"
+            />
+          </div>
+          <div className="form-group-three-quarters">
+            <label className="form-label">
+              Teléfono {mode === 'ventas' ? '(Opcional)' : '*'}
+            </label>
+            <input
+              type="tel"
+              name="phoneNumber"
+              value={formData.phoneNumber}
+              onChange={handleInputChange}
+              className="form-input"
+              placeholder="1234567890"
+              required={mode === 'rentas'}
+            />
+          </div>
         </div>
 
         {mode === 'rentas' && (

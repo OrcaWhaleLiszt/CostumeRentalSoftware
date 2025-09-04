@@ -39,10 +39,9 @@ function App() {
   };
 
   const addRecord = (type, record) => {
-    const ticketNumber = generateTicketNumber();
+    // Use the manually entered ticket number, not auto-generated
     const newRecord = {
       ...record,
-      ticketNumber,
       id: Date.now(),
       createdAt: new Date(),
       status: calculateStatus(record, type)
@@ -87,14 +86,6 @@ function App() {
     }));
   };
 
-  const generateTicketNumber = () => {
-    const now = new Date();
-    const year = now.getFullYear().toString().slice(-2);
-    const month = (now.getMonth() + 1).toString().padStart(2, '0');
-    const day = now.getDate().toString().padStart(2, '0');
-    const time = now.getTime().toString().slice(-4);
-    return `${year}${month}${day}${time}`;
-  };
 
   return (
     <div className="app">

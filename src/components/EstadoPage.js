@@ -391,7 +391,11 @@ const EstadoPage = ({ mode, records, onUpdateRecord, onMarkAsReturned, onDeleteR
               </div>
               
               <div className="card-name">{record.fullName}</div>
-              <div className="card-phone">{record.phoneNumber}</div>
+              <div className="card-phone">
+                <a href={`tel:${record.areaCode || '+52'}${record.phoneNumber}`} className="phone-link">
+                  {record.areaCode || '+52'} {record.phoneNumber}
+                </a>
+              </div>
               <div className="card-description">
                 {truncateText(record.costumeDescription)}
               </div>
