@@ -786,9 +786,16 @@
 
 .finanzas-summary {
   display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 16px;
+  grid-template-columns: 1fr 1fr 1fr;
+  gap: 12px;
   margin-bottom: 20px;
+}
+
+@media (max-width: 480px) {
+  .finanzas-summary {
+    grid-template-columns: 1fr;
+    gap: 8px;
+  }
 }
 
 .summary-item {
@@ -958,9 +965,28 @@
     padding: 16px;
   }
   
-  .form-row {
+  /* Stack phone number row (area code + phone) on mobile */
+  .form-row:nth-of-type(6) {
     flex-direction: column;
     gap: 8px;
+  }
+  
+  /* Keep other form rows horizontal for better mobile UX */
+  .form-group-half,
+  .form-group-quarter,
+  .form-group-three-quarters {
+    min-width: 0;
+  }
+  
+  /* Reduce font size slightly on mobile for better fit */
+  .form-label {
+    font-size: 13px;
+  }
+  
+  .form-input,
+  .form-select {
+    font-size: 15px;
+    padding: 10px 14px;
   }
   
   .form-footer {

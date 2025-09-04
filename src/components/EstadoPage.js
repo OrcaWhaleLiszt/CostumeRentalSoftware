@@ -1,7 +1,7 @@
 import React, { useState, useMemo, useEffect } from 'react';
-import { ClipboardList, Check, X, DollarSign, MoreVertical } from 'lucide-react';
+import { ClipboardList, Check, X, DollarSign, MoreVertical, PlayCircle } from 'lucide-react';
 
-const EstadoPage = ({ mode, records, onUpdateRecord, onMarkAsReturned, onDeleteRecord, onRefreshStatuses }) => {
+const EstadoPage = ({ mode, records, transactions, onUpdateRecord, onMarkAsReturned, onDeleteRecord, onRefreshStatuses, onAddTransaction, onRentar }) => {
   const [viewFilter, setViewFilter] = useState('Todo Tiempo');
   const [statusFilter, setStatusFilter] = useState('Todos');
   const [searchQuery, setSearchQuery] = useState('');
@@ -146,7 +146,8 @@ const EstadoPage = ({ mode, records, onUpdateRecord, onMarkAsReturned, onDeleteR
     const totalRentals = mode === 'rentas' ? timeFilteredRecords.length : 0;
     const totalPurchases = mode === 'ventas' ? timeFilteredRecords.length : 0;
     
-    const income = timeFilteredRecords.reduce((sum, record) => {
+    // Income from records
+    const recordIncome = timeFilteredRecords.reduce((sum, record) => {
       if (mode === 'rentas') {
         return sum + (record.fullyPaid ? parseFloat(record.price || 0) : parseFloat(record.adelanto || 0));
       } else {
@@ -154,26 +155,47 @@ const EstadoPage = ({ mode, records, onUpdateRecord, onMarkAsReturned, onDeleteR
       }
     }, 0);
     
-    // For now, expenses are 0 since we don't have expense tracking yet
-    const expenses = 0;
+    // Manual transactions (ingresos/egresos)
+    const manualIncome = transactions
+      .filter(t => t.type === 'income')
+      .reduce((sum, t) => sum + t.amount, 0);
     
-    const transactions = timeFilteredRecords.map(record => ({
+    const expenses = transactions
+      .filter(t => t.type === 'expense')
+      .reduce((sum, t) => sum + t.amount, 0);
+    
+    const totalIncome = recordIncome + manualIncome;
+    
+    // Combine record transactions with manual transactions
+    const recordTransactions = timeFilteredRecords.map(record => ({
       ticketNumber: record.ticketNumber,
       amount: mode === 'rentas' 
         ? (record.fullyPaid ? parseFloat(record.price || 0) : parseFloat(record.adelanto || 0))
         : parseFloat(record.price || 0),
       type: 'income',
-      description: `${mode === 'rentas' ? 'Renta' : 'Venta'} - ${record.fullName}`
+      description: `${mode === 'rentas' ? 'Renta' : 'Venta'} - ${record.fullName}`,
+      date: record.createdAt
     }));
+    
+    const manualTransactions = transactions.map(t => ({
+      ticketNumber: t.id,
+      amount: t.amount,
+      type: t.type,
+      description: t.description,
+      date: new Date(t.date)
+    }));
+    
+    const allTransactions = [...recordTransactions, ...manualTransactions]
+      .sort((a, b) => new Date(b.date) - new Date(a.date)); // Sort by date, newest first
     
     return {
       totalRentals,
       totalPurchases,
-      income,
+      income: totalIncome,
       expenses,
-      transactions
+      transactions: allTransactions
     };
-  }, [records, viewFilter, mode, currentDate]);
+  }, [records, transactions, viewFilter, mode, currentDate]);
 
   const handleStatusChange = (recordId, newStatus) => {
     onUpdateRecord(recordId, { status: newStatus });
@@ -195,6 +217,13 @@ const EstadoPage = ({ mode, records, onUpdateRecord, onMarkAsReturned, onDeleteR
     if (window.confirm('¿Estás seguro de que quieres eliminar este registro?')) {
       onDeleteRecord(cardId);
     }
+    setActiveMenu(null);
+  };
+
+  const handleRentarClick = (cardId, event) => {
+    event.stopPropagation();
+    // Call the parent's Rentar function which will redirect to form
+    onRentar(cardId);
     setActiveMenu(null);
   };
 
@@ -370,7 +399,15 @@ const EstadoPage = ({ mode, records, onUpdateRecord, onMarkAsReturned, onDeleteR
                     </button>
                     {activeMenu === record.id && (
                       <div className="card-menu">
-                        {mode === 'rentas' && record.status !== 'Devuelto' && (
+                        {mode === 'rentas' && record.status === 'Apartado' && (
+                          <button 
+                            className="card-menu-item"
+                            onClick={(e) => handleRentarClick(record.id, e)}
+                          >
+                            <PlayCircle size={16} /> Rentar
+                          </button>
+                        )}
+                        {mode === 'rentas' && record.status !== 'Devuelto' && record.status !== 'Apartado' && (
                           <button 
                             className="card-menu-item"
                             onClick={(e) => handleMarkAsReturned(record.id, e)}
@@ -516,6 +553,11 @@ const EstadoPage = ({ mode, records, onUpdateRecord, onMarkAsReturned, onDeleteR
               <div className="summary-label">Ingresos</div>
               <div className="summary-value">{formatCurrency(financialSummary.income)}</div>
             </div>
+            
+            <div className="summary-item">
+              <div className="summary-label">Egresos</div>
+              <div className="summary-value">{formatCurrency(financialSummary.expenses)}</div>
+            </div>
           </div>
 
           {/* Add Income/Expense Forms */}
@@ -542,7 +584,11 @@ const EstadoPage = ({ mode, records, onUpdateRecord, onMarkAsReturned, onDeleteR
                     className="finanzas-add-button income"
                     onClick={() => {
                       if (newIncome.description && newIncome.amount) {
-                        // TODO: Add income logic
+                        onAddTransaction({
+                          type: 'income',
+                          description: newIncome.description,
+                          amount: parseFloat(newIncome.amount)
+                        });
                         setNewIncome({ description: '', amount: '' });
                       }
                     }}
@@ -575,7 +621,11 @@ const EstadoPage = ({ mode, records, onUpdateRecord, onMarkAsReturned, onDeleteR
                     className="finanzas-add-button expense"
                     onClick={() => {
                       if (newExpense.description && newExpense.amount) {
-                        // TODO: Add expense logic
+                        onAddTransaction({
+                          type: 'expense',
+                          description: newExpense.description,
+                          amount: parseFloat(newExpense.amount)
+                        });
                         setNewExpense({ description: '', amount: '' });
                       }
                     }}

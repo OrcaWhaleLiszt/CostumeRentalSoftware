@@ -1,7 +1,7 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { Printer } from 'lucide-react';
 
-const FormularioPage = ({ mode, onAddRecord }) => {
+const FormularioPage = ({ mode, onAddRecord, prefilledData, onClearPrefilled }) => {
   const [formData, setFormData] = useState({
     ticketNumber: '',
     fullName: '',
@@ -23,6 +23,33 @@ const FormularioPage = ({ mode, onAddRecord }) => {
 
   const [showSummary, setShowSummary] = useState(false);
   const [submittedData, setSubmittedData] = useState(null);
+
+  // Handle prefilled data from Rentar
+  useEffect(() => {
+    if (prefilledData) {
+      setFormData({
+        ticketNumber: prefilledData.ticketNumber || '',
+        fullName: prefilledData.fullName || '',
+        costumeDescription: prefilledData.costumeDescription || '',
+        amountOfArticles: prefilledData.amountOfArticles || 0,
+        costumeSize: prefilledData.costumeSize || '',
+        price: prefilledData.price || '',
+        rentalDate: prefilledData.rentalDate || '',
+        returnDate: prefilledData.returnDate || '',
+        depositType: prefilledData.depositType || 'INE',
+        depositAmount: prefilledData.depositAmount || '',
+        paymentType: prefilledData.paymentType || 'Cash',
+        fullyPaid: prefilledData.fullyPaid !== undefined ? prefilledData.fullyPaid : true,
+        adelanto: prefilledData.adelanto || '',
+        areaCode: prefilledData.areaCode || '+52',
+        phoneNumber: prefilledData.phoneNumber || '',
+        address: prefilledData.address || '',
+        // Pass through Rentar mode flags
+        isRentarMode: prefilledData.isRentarMode,
+        originalApartadoId: prefilledData.originalApartadoId
+      });
+    }
+  }, [prefilledData]);
 
   const handleInputChange = (e) => {
     const { name, value, type, checked } = e.target;
@@ -46,6 +73,10 @@ const FormularioPage = ({ mode, onAddRecord }) => {
   const handleCloseSummary = () => {
     setShowSummary(false);
     setSubmittedData(null);
+    // Clear prefilled data if it exists
+    if (onClearPrefilled) {
+      onClearPrefilled();
+    }
     // Reset form
     setFormData({
       ticketNumber: '',
@@ -257,7 +288,7 @@ const FormularioPage = ({ mode, onAddRecord }) => {
 
         <div className="form-row">
           <div className="form-group-half">
-            <label className="form-label">Artículos *</label>
+            <label className="form-label">Artículos</label>
             <input
               type="number"
               name="amountOfArticles"
@@ -266,7 +297,6 @@ const FormularioPage = ({ mode, onAddRecord }) => {
               className="form-input"
               min="1"
               placeholder="0"
-              required
             />
           </div>
           
@@ -358,13 +388,12 @@ const FormularioPage = ({ mode, onAddRecord }) => {
             </div>
 
             <div className="form-group">
-              <label className="form-label">Tipo de Pago *</label>
+              <label className="form-label">Tipo de Pago</label>
               <select
                 name="paymentType"
                 value={formData.paymentType}
                 onChange={handleInputChange}
                 className="form-select"
-                required
               >
                 <option value="Efectivo">Efectivo</option>
                 <option value="Tarjeta">Tarjeta</option>
@@ -374,13 +403,12 @@ const FormularioPage = ({ mode, onAddRecord }) => {
 
             <div className="form-row">
               <div className="form-group-half">
-                <label className="form-label">Depósito *</label>
+                <label className="form-label">Depósito</label>
                 <select
                   name="depositType"
                   value={formData.depositType}
                   onChange={handleInputChange}
                   className="form-select"
-                  required
                 >
                   <option value="INE">INE</option>
                   <option value="Efectivo">Efectivo</option>

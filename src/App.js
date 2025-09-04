@@ -10,6 +10,9 @@ function App() {
     rentas: [],
     ventas: []
   });
+  
+  const [transactions, setTransactions] = useState([]);
+  const [prefilledFormData, setPrefilledFormData] = useState(null);
 
   const calculateStatus = (record, type) => {
     if (type === 'ventas') return 'Completed';
@@ -26,9 +29,12 @@ function App() {
     // If manually marked as returned, keep that status
     if (record.status === 'Devuelto') return 'Devuelto';
     
-    // Date-based status logic
+    // Clear apartado logic: blue when future, orange when date arrives
     if (rentalDate > today) {
-      return 'Apartado'; // Future rental date
+      return 'Apartado'; // Future rental date = blue
+    } else if (record.originallyApartado && (rentalDate.getTime() <= today.getTime())) {
+      // Apartados that reach their date = orange (En Renta), never red
+      return 'En Renta';
     } else if (rentalDate.getTime() === today.getTime() || (rentalDate < today && today < returnDate)) {
       return 'En Renta'; // Today or between rental and return date
     } else if (today.getTime() === returnDate.getTime() || today > returnDate) {
@@ -39,12 +45,47 @@ function App() {
   };
 
   const addRecord = (type, record) => {
+    // Handle Rentar mode - delete apartado and create new rental
+    if (record.isRentarMode && record.originalApartadoId) {
+      // Delete the original apartado
+      deleteRecord('rentas', record.originalApartadoId);
+      
+      // Create new rental record (not apartado anymore)
+      const newRecord = {
+        ...record,
+        id: Date.now(),
+        createdAt: new Date(),
+        originallyApartado: true, // Remember it was originally an apartado
+        isRentarMode: undefined, // Remove the flag
+        originalApartadoId: undefined, // Remove the flag
+        status: 'En Renta' // Force it to be En Renta (orange)
+      };
+      
+      setRecords(prev => ({
+        ...prev,
+        [type]: [...prev[type], newRecord]
+      }));
+      
+      // Clear prefilled data
+      setPrefilledFormData(null);
+      
+      return newRecord;
+    }
+    
+    // Normal record creation
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+    const rentalDate = new Date(record.rentalDate);
+    rentalDate.setHours(0, 0, 0, 0);
+    const isApartado = rentalDate > today;
+    
     // Use the manually entered ticket number, not auto-generated
     const newRecord = {
       ...record,
       id: Date.now(),
       createdAt: new Date(),
-      status: calculateStatus(record, type)
+      originallyApartado: isApartado, // Mark if this was originally an apartado
+      status: calculateStatus({ ...record, originallyApartado: isApartado }, type)
     };
     
     setRecords(prev => ({
@@ -84,6 +125,31 @@ function App() {
         status: calculateStatus(record, 'rentas')
       }))
     }));
+  };
+
+  // Transaction functions
+  const addTransaction = (transaction) => {
+    const newTransaction = {
+      ...transaction,
+      id: Date.now(),
+      date: new Date().toISOString(),
+    };
+    setTransactions(prev => [...prev, newTransaction]);
+  };
+
+  // Rentar function - redirects to form with prefilled data
+  const handleRentar = (apartadoId) => {
+    const apartado = records.rentas.find(r => r.id === apartadoId);
+    if (apartado) {
+      // Set prefilled data for the form
+      setPrefilledFormData({
+        ...apartado,
+        isRentarMode: true,
+        originalApartadoId: apartadoId
+      });
+      // Switch to formulario page
+      setCurrentPage('formulario');
+    }
   };
 
 
@@ -130,15 +196,20 @@ function App() {
           <FormularioPage 
             mode={currentMode}
             onAddRecord={addRecord}
+            prefilledData={prefilledFormData}
+            onClearPrefilled={() => setPrefilledFormData(null)}
           />
         ) : (
           <EstadoPage 
             mode={currentMode}
             records={records[currentMode]}
+            transactions={transactions}
             onUpdateRecord={(id, updates) => updateRecord(currentMode, id, updates)}
             onMarkAsReturned={(id) => markAsReturned(currentMode, id)}
             onDeleteRecord={(id) => deleteRecord(currentMode, id)}
             onRefreshStatuses={refreshStatuses}
+            onAddTransaction={addTransaction}
+            onRentar={handleRentar}
           />
         )}
       </main>
