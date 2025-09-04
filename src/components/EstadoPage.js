@@ -1,0 +1,615 @@
+import React, { useState, useMemo, useEffect } from 'react';
+import { ClipboardList, Check, X, DollarSign, MoreVertical } from 'lucide-react';
+
+const EstadoPage = ({ mode, records, onUpdateRecord, onMarkAsReturned, onDeleteRecord, onRefreshStatuses }) => {
+  const [viewFilter, setViewFilter] = useState('Todo Tiempo');
+  const [statusFilter, setStatusFilter] = useState('Todos');
+  const [searchQuery, setSearchQuery] = useState('');
+  const [expandedCards, setExpandedCards] = useState(new Set());
+  const [finanzasExpanded, setFinanzasExpanded] = useState(false);
+  const [activeMenu, setActiveMenu] = useState(null);
+  const [currentDate, setCurrentDate] = useState(new Date());
+  const [newIncome, setNewIncome] = useState({ description: '', amount: '' });
+  const [newExpense, setNewExpense] = useState({ description: '', amount: '' });
+
+  // Refresh statuses when component mounts or when switching to rentals
+  useEffect(() => {
+    if (mode === 'rentas' && onRefreshStatuses) {
+      onRefreshStatuses();
+    }
+  }, [mode, onRefreshStatuses]);
+
+  const toggleCardExpansion = (cardId) => {
+    setExpandedCards(prev => {
+      const newSet = new Set(prev);
+      if (newSet.has(cardId)) {
+        newSet.delete(cardId);
+      } else {
+        newSet.add(cardId);
+      }
+      return newSet;
+    });
+  };
+
+  const getStatusClass = (status) => {
+    switch (status) {
+      case 'Apartado': return 'apartado';
+      case 'En Renta': return 'en-renta';
+      case 'En Renta Tarde': return 'en-renta-tarde';
+      case 'Devuelto': return 'devuelto';
+      case 'Completed': return 'completed';
+      default: return 'en-renta';
+    }
+  };
+
+  const getStatusBadgeClass = (status) => {
+    switch (status) {
+      case 'Apartado': return 'apartado';
+      case 'En Renta': return 'en-renta';
+      case 'En Renta Tarde': return 'en-renta-tarde';
+      case 'Devuelto': return 'devuelto';
+      case 'Completed': return 'completed';
+      default: return 'en-renta';
+    }
+  };
+
+  const formatCurrency = (amount) => {
+    return new Intl.NumberFormat('es-MX', {
+      style: 'currency',
+      currency: 'MXN'
+    }).format(amount || 0);
+  };
+
+  const formatDate = (dateString) => {
+    if (!dateString) return '';
+    return new Date(dateString).toLocaleDateString('es-MX');
+  };
+
+  const truncateText = (text, maxLength = 30) => {
+    if (!text) return '';
+    return text.length > maxLength ? text.substring(0, maxLength) + '...' : text;
+  };
+
+  const filterRecordsByTime = (records, filter) => {
+    const selectedDate = new Date(currentDate);
+    
+    switch (filter) {
+      case 'Diario':
+        const targetDay = new Date(selectedDate.getFullYear(), selectedDate.getMonth(), selectedDate.getDate());
+        return records.filter(record => {
+          const recordDate = new Date(record.createdAt);
+          const recordDay = new Date(recordDate.getFullYear(), recordDate.getMonth(), recordDate.getDate());
+          return recordDay.getTime() === targetDay.getTime();
+        });
+      
+      case 'Semanal':
+        const weekStart = new Date(selectedDate);
+        weekStart.setDate(selectedDate.getDate() - selectedDate.getDay());
+        const weekEnd = new Date(weekStart);
+        weekEnd.setDate(weekStart.getDate() + 6);
+        weekEnd.setHours(23, 59, 59, 999);
+        
+        return records.filter(record => {
+          const recordDate = new Date(record.createdAt);
+          return recordDate >= weekStart && recordDate <= weekEnd;
+        });
+      
+      case 'Mensual':
+        const monthStart = new Date(selectedDate.getFullYear(), selectedDate.getMonth(), 1);
+        const monthEnd = new Date(selectedDate.getFullYear(), selectedDate.getMonth() + 1, 0);
+        monthEnd.setHours(23, 59, 59, 999);
+        
+        return records.filter(record => {
+          const recordDate = new Date(record.createdAt);
+          return recordDate >= monthStart && recordDate <= monthEnd;
+        });
+      
+      case 'Anual':
+        const yearStart = new Date(selectedDate.getFullYear(), 0, 1);
+        const yearEnd = new Date(selectedDate.getFullYear(), 11, 31);
+        yearEnd.setHours(23, 59, 59, 999);
+        
+        return records.filter(record => {
+          const recordDate = new Date(record.createdAt);
+          return recordDate >= yearStart && recordDate <= yearEnd;
+        });
+      
+      default: // 'Todo Tiempo'
+        return records;
+    }
+  };
+
+  const filteredRecords = useMemo(() => {
+    let filtered = filterRecordsByTime(records, viewFilter);
+    
+    if (mode === 'rentas' && statusFilter !== 'Todos') {
+      filtered = filtered.filter(record => record.status === statusFilter);
+    }
+    
+    // Apply search filter
+    if (searchQuery.trim()) {
+      const query = searchQuery.toLowerCase();
+      filtered = filtered.filter(record => 
+        record.fullName.toLowerCase().includes(query) ||
+        record.costumeDescription.toLowerCase().includes(query) ||
+        record.phoneNumber.includes(query) ||
+        record.ticketNumber.includes(query)
+      );
+    }
+    
+    return filtered.sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
+  }, [records, viewFilter, statusFilter, searchQuery, mode]);
+
+  const financialSummary = useMemo(() => {
+    const timeFilteredRecords = filterRecordsByTime(records, viewFilter);
+    
+    const totalRentals = mode === 'rentas' ? timeFilteredRecords.length : 0;
+    const totalPurchases = mode === 'ventas' ? timeFilteredRecords.length : 0;
+    
+    const income = timeFilteredRecords.reduce((sum, record) => {
+      if (mode === 'rentas') {
+        return sum + (record.fullyPaid ? parseFloat(record.price || 0) : parseFloat(record.adelanto || 0));
+      } else {
+        return sum + parseFloat(record.price || 0);
+      }
+    }, 0);
+    
+    // For now, expenses are 0 since we don't have expense tracking yet
+    const expenses = 0;
+    
+    const transactions = timeFilteredRecords.map(record => ({
+      ticketNumber: record.ticketNumber,
+      amount: mode === 'rentas' 
+        ? (record.fullyPaid ? parseFloat(record.price || 0) : parseFloat(record.adelanto || 0))
+        : parseFloat(record.price || 0),
+      type: 'income',
+      description: `${mode === 'rentas' ? 'Renta' : 'Venta'} - ${record.fullName}`
+    }));
+    
+    return {
+      totalRentals,
+      totalPurchases,
+      income,
+      expenses,
+      transactions
+    };
+  }, [records, viewFilter, mode, currentDate]);
+
+  const handleStatusChange = (recordId, newStatus) => {
+    onUpdateRecord(recordId, { status: newStatus });
+  };
+
+  const toggleMenu = (cardId, event) => {
+    event.stopPropagation();
+    setActiveMenu(activeMenu === cardId ? null : cardId);
+  };
+
+  const handleMarkAsReturned = (cardId, event) => {
+    event.stopPropagation();
+    onMarkAsReturned(cardId);
+    setActiveMenu(null);
+  };
+
+  const handleDelete = (cardId, event) => {
+    event.stopPropagation();
+    if (window.confirm('¿Estás seguro de que quieres eliminar este registro?')) {
+      onDeleteRecord(cardId);
+    }
+    setActiveMenu(null);
+  };
+
+  // Close menu when clicking outside
+  useEffect(() => {
+    const handleClickOutside = () => setActiveMenu(null);
+    if (activeMenu) {
+      document.addEventListener('click', handleClickOutside);
+      return () => document.removeEventListener('click', handleClickOutside);
+    }
+  }, [activeMenu]);
+
+  const getDateDisplayText = () => {
+    const formatShortDate = (date) => {
+      const day = date.getDate().toString().padStart(2, '0');
+      const month = (date.getMonth() + 1).toString().padStart(2, '0');
+      const year = date.getFullYear().toString().slice(-2);
+      return `${day}/${month}/${year}`;
+    };
+    
+    switch (viewFilter) {
+      case 'Todo Tiempo':
+        return 'Todos';
+      case 'Diario':
+        return formatShortDate(currentDate);
+      case 'Semanal':
+        const weekStart = new Date(currentDate);
+        weekStart.setDate(currentDate.getDate() - currentDate.getDay());
+        const weekEnd = new Date(weekStart);
+        weekEnd.setDate(weekStart.getDate() + 6);
+        return `${formatShortDate(weekStart)} - ${formatShortDate(weekEnd)}`;
+      case 'Mensual':
+        const month = (currentDate.getMonth() + 1).toString().padStart(2, '0');
+        const year = currentDate.getFullYear().toString().slice(-2);
+        return `${month}/${year}`;
+      case 'Anual':
+        return currentDate.getFullYear().toString();
+      default:
+        return 'Todos';
+    }
+  };
+
+  const navigateDate = (direction) => {
+    const newDate = new Date(currentDate);
+    
+    switch (viewFilter) {
+      case 'Diario':
+        newDate.setDate(currentDate.getDate() + direction);
+        break;
+      case 'Semanal':
+        newDate.setDate(currentDate.getDate() + (direction * 7));
+        break;
+      case 'Mensual':
+        newDate.setMonth(currentDate.getMonth() + direction);
+        break;
+      case 'Anual':
+        newDate.setFullYear(currentDate.getFullYear() + direction);
+        break;
+    }
+    
+    setCurrentDate(newDate);
+  };
+
+  const resetToToday = () => {
+    setCurrentDate(new Date());
+  };
+
+  return (
+    <div className="status-container">
+      {/* Filters Bar */}
+      <div className="filters-bar">
+        <div className="filter-group">
+          <label className="filter-label">Vista</label>
+          <select 
+            className="filter-select"
+            value={viewFilter}
+            onChange={(e) => setViewFilter(e.target.value)}
+          >
+            <option value="Todo Tiempo">Todo Tiempo</option>
+            <option value="Diario">Diario</option>
+            <option value="Semanal">Semanal</option>
+            <option value="Mensual">Mensual</option>
+            <option value="Anual">Anual</option>
+          </select>
+        </div>
+        
+        {mode === 'rentas' && (
+          <div className="filter-group">
+            <label className="filter-label">Estado</label>
+            <select 
+              className="filter-select"
+              value={statusFilter}
+              onChange={(e) => setStatusFilter(e.target.value)}
+            >
+              <option value="Todos">Todos</option>
+              <option value="Apartado">Apartado</option>
+              <option value="En Renta">En Renta</option>
+              <option value="En Renta Tarde">En Renta Tarde</option>
+              <option value="Devuelto">Devuelto</option>
+            </select>
+          </div>
+        )}
+
+        <div className="filter-group">
+          <label className="filter-label">Búsqueda</label>
+          <input
+            type="text"
+            className="filter-input"
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            placeholder="Buscar por nombre, teléfono..."
+          />
+        </div>
+      </div>
+
+      {/* Date Navigation */}
+      {viewFilter !== 'Todo Tiempo' && (
+        <div className="date-navigation">
+          <button 
+            className="date-nav-button"
+            onClick={() => navigateDate(-1)}
+          >
+            ←
+          </button>
+          
+          <button 
+            className="date-bubble"
+            onClick={resetToToday}
+          >
+            {getDateDisplayText()}
+          </button>
+          
+          <button 
+            className="date-nav-button"
+            onClick={() => navigateDate(1)}
+          >
+            →
+          </button>
+        </div>
+      )}
+
+      {/* Cards Container */}
+      <div className="cards-container">
+        {filteredRecords.length === 0 ? (
+          <div className="empty-state">
+            <div className="empty-state-icon"><ClipboardList size={48} /></div>
+            <div className="empty-state-text">
+              No hay {mode === 'rentas' ? 'rentas' : 'ventas'} registradas
+            </div>
+            <div className="empty-state-subtext">
+              {viewFilter !== 'Todo Tiempo' && `para el período: ${viewFilter}`}
+            </div>
+          </div>
+        ) : (
+          filteredRecords.map(record => (
+            <div 
+              key={record.id}
+              className={`record-card ${getStatusClass(record.status)}`}
+              onClick={() => toggleCardExpansion(record.id)}
+            >
+              <div className="card-header">
+                <span className="ticket-display">#{record.ticketNumber}</span>
+                <div className="card-header-right">
+                  <span className={`status-badge ${getStatusBadgeClass(record.status)}`}>
+                    {record.status}
+                  </span>
+                  <div className="card-menu-container">
+                    <button 
+                      className="card-menu-button"
+                      onClick={(e) => toggleMenu(record.id, e)}
+                    >
+                      <MoreVertical size={16} />
+                    </button>
+                    {activeMenu === record.id && (
+                      <div className="card-menu">
+                        {mode === 'rentas' && record.status !== 'Devuelto' && (
+                          <button 
+                            className="card-menu-item"
+                            onClick={(e) => handleMarkAsReturned(record.id, e)}
+                          >
+                            <Check size={16} /> Marcar como Devuelto
+                          </button>
+                        )}
+                        <button 
+                          className="card-menu-item delete"
+                          onClick={(e) => handleDelete(record.id, e)}
+                        >
+                          <X size={16} /> Eliminar
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                </div>
+              </div>
+              
+              <div className="card-name">{record.fullName}</div>
+              <div className="card-phone">{record.phoneNumber}</div>
+              <div className="card-description">
+                {truncateText(record.costumeDescription)}
+              </div>
+              <div className="card-articles">
+                {record.amountOfArticles} artículo{record.amountOfArticles !== '1' ? 's' : ''}
+              </div>
+
+              {expandedCards.has(record.id) && (
+                <div className="card-expanded">
+                  <div className="expanded-field">
+                    <span className="expanded-label">Descripción Completa:</span>
+                    <span className="expanded-value">{record.costumeDescription}</span>
+                  </div>
+                  
+                  {record.costumeSize && (
+                    <div className="expanded-field">
+                      <span className="expanded-label">Talla de Traje:</span>
+                      <span className="expanded-value">{record.costumeSize}</span>
+                    </div>
+                  )}
+                  
+                  <div className="expanded-field">
+                    <span className="expanded-label">Precio:</span>
+                    <span className="expanded-value">{formatCurrency(record.price)}</span>
+                  </div>
+                  
+                  {mode === 'rentas' && (
+                    <>
+                      <div className="expanded-field">
+                        <span className="expanded-label">Fecha de Renta:</span>
+                        <span className="expanded-value">{formatDate(record.rentalDate)}</span>
+                      </div>
+                      
+                      <div className="expanded-field">
+                        <span className="expanded-label">Fecha de Devolución:</span>
+                        <span className="expanded-value">{formatDate(record.returnDate)}</span>
+                      </div>
+                      
+                      <div className="expanded-field">
+                        <span className="expanded-label">Depósito:</span>
+                        <span className="expanded-value">{record.depositType}</span>
+                      </div>
+                      
+                      <div className="expanded-field">
+                        <span className="expanded-label">Pago:</span>
+                        <span className="expanded-value">{record.paymentType}</span>
+                      </div>
+                      
+                      <div className="expanded-field">
+                        <span className="expanded-label">Estado de Pago:</span>
+                        <span className="expanded-value">
+                          {record.fullyPaid 
+                            ? 'Monto Liquidado' 
+                            : `Adelanto: ${formatCurrency(record.adelanto)} / ${formatCurrency(record.price)}`
+                          }
+                        </span>
+                      </div>
+                      
+                      <div className="expanded-field">
+                        <span className="expanded-label">Cambiar Estado:</span>
+                        <select 
+                          className="filter-select"
+                          value={record.status}
+                          onChange={(e) => {
+                            e.stopPropagation();
+                            handleStatusChange(record.id, e.target.value);
+                          }}
+                          onClick={(e) => e.stopPropagation()}
+                        >
+                          <option value="Apartado">Apartado</option>
+                          <option value="En Renta">En Renta</option>
+                          <option value="En Renta Tarde">En Renta Tarde</option>
+                          <option value="Devuelto">Devuelto</option>
+                        </select>
+                      </div>
+                    </>
+                  )}
+                  
+                  {record.address && (
+                    <div className="expanded-field">
+                      <span className="expanded-label">Dirección:</span>
+                      <span className="expanded-value">{record.address}</span>
+                    </div>
+                  )}
+                  
+                  <div className="expanded-field">
+                    <span className="expanded-label">Registrado:</span>
+                    <span className="expanded-value">
+                      {new Date(record.createdAt).toLocaleString('es-MX')}
+                    </span>
+                  </div>
+                </div>
+              )}
+            </div>
+          ))
+        )}
+      </div>
+
+      {/* Finanzas Panel */}
+      <div className={`finanzas-panel ${finanzasExpanded ? 'expanded' : ''}`}>
+        <div className="finanzas-header" onClick={() => setFinanzasExpanded(!finanzasExpanded)}>
+          <span className="finanzas-title"><DollarSign size={20} /> Finanzas</span>
+          <span className="finanzas-toggle">▲</span>
+        </div>
+        
+        <div className="finanzas-content">
+          <div className="finanzas-summary">
+            <div className="summary-item">
+              <div className="summary-label">
+                {mode === 'rentas' ? 'Total Rentas' : 'Total Ventas'}
+              </div>
+              <div className="summary-value">
+                {mode === 'rentas' ? financialSummary.totalRentals : financialSummary.totalPurchases}
+              </div>
+            </div>
+            
+            <div className="summary-item">
+              <div className="summary-label">Ingresos</div>
+              <div className="summary-value">{formatCurrency(financialSummary.income)}</div>
+            </div>
+          </div>
+
+          {/* Add Income/Expense Forms */}
+          <div className="finanzas-forms">
+            <div className="finanzas-form-row">
+              <div className="finanzas-form-group">
+                <label className="finanzas-label">Agregar Ingreso</label>
+                <div className="finanzas-input-row">
+                  <input
+                    type="text"
+                    className="finanzas-input"
+                    placeholder="Descripción"
+                    value={newIncome.description}
+                    onChange={(e) => setNewIncome(prev => ({ ...prev, description: e.target.value }))}
+                  />
+                  <input
+                    type="number"
+                    className="finanzas-input"
+                    placeholder="0.00"
+                    value={newIncome.amount}
+                    onChange={(e) => setNewIncome(prev => ({ ...prev, amount: e.target.value }))}
+                  />
+                  <button 
+                    className="finanzas-add-button income"
+                    onClick={() => {
+                      if (newIncome.description && newIncome.amount) {
+                        // TODO: Add income logic
+                        setNewIncome({ description: '', amount: '' });
+                      }
+                    }}
+                  >
+                    +
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            <div className="finanzas-form-row">
+              <div className="finanzas-form-group">
+                <label className="finanzas-label">Agregar Egreso</label>
+                <div className="finanzas-input-row">
+                  <input
+                    type="text"
+                    className="finanzas-input"
+                    placeholder="Descripción"
+                    value={newExpense.description}
+                    onChange={(e) => setNewExpense(prev => ({ ...prev, description: e.target.value }))}
+                  />
+                  <input
+                    type="number"
+                    className="finanzas-input"
+                    placeholder="0.00"
+                    value={newExpense.amount}
+                    onChange={(e) => setNewExpense(prev => ({ ...prev, amount: e.target.value }))}
+                  />
+                  <button 
+                    className="finanzas-add-button expense"
+                    onClick={() => {
+                      if (newExpense.description && newExpense.amount) {
+                        // TODO: Add expense logic
+                        setNewExpense({ description: '', amount: '' });
+                      }
+                    }}
+                  >
+                    +
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+          
+          <div className="transactions-list">
+            <h4 style={{ marginBottom: '12px', color: '#333', fontSize: '14px' }}>
+              Transacciones ({viewFilter})
+            </h4>
+            
+            {financialSummary.transactions.length === 0 ? (
+              <div style={{ textAlign: 'center', color: '#666', padding: '20px', fontSize: '14px' }}>
+                No hay transacciones en este período
+              </div>
+            ) : (
+              financialSummary.transactions.map((transaction, index) => (
+                <div key={index} className="transaction-item">
+                  <div className="transaction-info">
+                    <div className="transaction-ticket">#{transaction.ticketNumber}</div>
+                    <div className="transaction-type">{transaction.description}</div>
+                  </div>
+                  <div className={`transaction-amount ${transaction.type}`}>
+                    {transaction.type === 'income' ? '+' : '-'}{formatCurrency(transaction.amount)}
+                  </div>
+                </div>
+              ))
+            )}
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+};
+
+export default EstadoPage;
