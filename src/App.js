@@ -203,6 +203,7 @@ function App() {
           <EstadoPage 
             mode={currentMode}
             records={records[currentMode]}
+            allRecords={records}
             transactions={transactions}
             onUpdateRecord={(id, updates) => updateRecord(currentMode, id, updates)}
             onMarkAsReturned={(id) => markAsReturned(currentMode, id)}

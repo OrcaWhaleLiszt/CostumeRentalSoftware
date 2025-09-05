@@ -1,7 +1,7 @@
-import React, { useState, useMemo, useEffect } from 'react';
+import React, { useState, useMemo, useEffect, useCallback } from 'react';
 import { ClipboardList, Check, X, DollarSign, MoreVertical, PlayCircle } from 'lucide-react';
 
-const EstadoPage = ({ mode, records, transactions, onUpdateRecord, onMarkAsReturned, onDeleteRecord, onRefreshStatuses, onAddTransaction, onRentar }) => {
+const EstadoPage = ({ mode, records, transactions, allRecords, onUpdateRecord, onMarkAsReturned, onDeleteRecord, onRefreshStatuses, onAddTransaction, onRentar }) => {
   const [viewFilter, setViewFilter] = useState('Todo Tiempo');
   const [statusFilter, setStatusFilter] = useState('Todos');
   const [searchQuery, setSearchQuery] = useState('');
@@ -70,13 +70,21 @@ const EstadoPage = ({ mode, records, transactions, onUpdateRecord, onMarkAsRetur
     return text.length > maxLength ? text.substring(0, maxLength) + '...' : text;
   };
 
-  const filterRecordsByTime = (records, filter) => {
+  const filterRecordsByTime = useCallback((records, filter) => {
     const selectedDate = new Date(currentDate);
     
     switch (filter) {
       case 'Diario':
         const targetDay = new Date(selectedDate.getFullYear(), selectedDate.getMonth(), selectedDate.getDate());
         return records.filter(record => {
+          // For apartados, use rental date instead of creation date
+          if (record.status === 'Apartado' && record.rentalDate) {
+            const rentalDate = new Date(record.rentalDate);
+            const rentalDay = new Date(rentalDate.getFullYear(), rentalDate.getMonth(), rentalDate.getDate());
+            return rentalDay.getTime() === targetDay.getTime();
+          }
+          
+          // For other records, use creation date
           const recordDate = new Date(record.createdAt);
           const recordDay = new Date(recordDate.getFullYear(), recordDate.getMonth(), recordDate.getDate());
           return recordDay.getTime() === targetDay.getTime();
@@ -90,6 +98,14 @@ const EstadoPage = ({ mode, records, transactions, onUpdateRecord, onMarkAsRetur
         weekEnd.setHours(23, 59, 59, 999);
         
         return records.filter(record => {
+          // For apartados, check both creation and rental dates to include in weekly/monthly/yearly views
+          if (record.status === 'Apartado' && record.rentalDate) {
+            const createdDate = new Date(record.createdAt);
+            const rentalDate = new Date(record.rentalDate);
+            return (createdDate >= weekStart && createdDate <= weekEnd) || 
+                   (rentalDate >= weekStart && rentalDate <= weekEnd);
+          }
+          
           const recordDate = new Date(record.createdAt);
           return recordDate >= weekStart && recordDate <= weekEnd;
         });
@@ -100,6 +116,14 @@ const EstadoPage = ({ mode, records, transactions, onUpdateRecord, onMarkAsRetur
         monthEnd.setHours(23, 59, 59, 999);
         
         return records.filter(record => {
+          // For apartados, check both creation and rental dates to include in monthly views
+          if (record.status === 'Apartado' && record.rentalDate) {
+            const createdDate = new Date(record.createdAt);
+            const rentalDate = new Date(record.rentalDate);
+            return (createdDate >= monthStart && createdDate <= monthEnd) || 
+                   (rentalDate >= monthStart && rentalDate <= monthEnd);
+          }
+          
           const recordDate = new Date(record.createdAt);
           return recordDate >= monthStart && recordDate <= monthEnd;
         });
@@ -110,6 +134,14 @@ const EstadoPage = ({ mode, records, transactions, onUpdateRecord, onMarkAsRetur
         yearEnd.setHours(23, 59, 59, 999);
         
         return records.filter(record => {
+          // For apartados, check both creation and rental dates to include in yearly views
+          if (record.status === 'Apartado' && record.rentalDate) {
+            const createdDate = new Date(record.createdAt);
+            const rentalDate = new Date(record.rentalDate);
+            return (createdDate >= yearStart && createdDate <= yearEnd) || 
+                   (rentalDate >= yearStart && rentalDate <= yearEnd);
+          }
+          
           const recordDate = new Date(record.createdAt);
           return recordDate >= yearStart && recordDate <= yearEnd;
         });
@@ -117,7 +149,7 @@ const EstadoPage = ({ mode, records, transactions, onUpdateRecord, onMarkAsRetur
       default: // 'Todo Tiempo'
         return records;
     }
-  };
+  }, [currentDate]);
 
   const filteredRecords = useMemo(() => {
     let filtered = filterRecordsByTime(records, viewFilter);
@@ -138,46 +170,92 @@ const EstadoPage = ({ mode, records, transactions, onUpdateRecord, onMarkAsRetur
     }
     
     return filtered.sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
-  }, [records, viewFilter, statusFilter, searchQuery, mode]);
+  }, [records, viewFilter, statusFilter, searchQuery, mode, filterRecordsByTime]);
 
   const financialSummary = useMemo(() => {
-    const timeFilteredRecords = filterRecordsByTime(records, viewFilter);
+    // For finanzas, combine both ventas and rentas within the time frame
+    const allRecordsArray = allRecords ? [...(allRecords.rentas || []), ...(allRecords.ventas || [])] : records;
+    const timeFilteredRecords = filterRecordsByTime(allRecordsArray, viewFilter);
     
-    const totalRentals = mode === 'rentas' ? timeFilteredRecords.length : 0;
-    const totalPurchases = mode === 'ventas' ? timeFilteredRecords.length : 0;
+    // Separate by type for counting
+    const rentalsInTimeframe = timeFilteredRecords.filter(record => record.rentalDate || record.returnDate);
+    const salesInTimeframe = timeFilteredRecords.filter(record => !record.rentalDate && !record.returnDate);
     
-    // Income from records
+    const totalRentals = rentalsInTimeframe.length;
+    const totalPurchases = salesInTimeframe.length;
+    
+    // Income from all records in timeframe (both ventas and rentas)
     const recordIncome = timeFilteredRecords.reduce((sum, record) => {
-      if (mode === 'rentas') {
+      // Check if it's a rental or sale
+      const isRental = record.rentalDate || record.returnDate;
+      if (isRental) {
         return sum + (record.fullyPaid ? parseFloat(record.price || 0) : parseFloat(record.adelanto || 0));
       } else {
         return sum + parseFloat(record.price || 0);
       }
     }, 0);
     
-    // Manual transactions (ingresos/egresos)
-    const manualIncome = transactions
+    // Filter manual transactions by time as well
+    const timeFilteredTransactions = transactions.filter(t => {
+      const transactionDate = new Date(t.date);
+      const selectedDate = new Date(currentDate);
+      
+      switch (viewFilter) {
+        case 'Diario':
+          const targetDay = new Date(selectedDate.getFullYear(), selectedDate.getMonth(), selectedDate.getDate());
+          const transactionDay = new Date(transactionDate.getFullYear(), transactionDate.getMonth(), transactionDate.getDate());
+          return transactionDay.getTime() === targetDay.getTime();
+        
+        case 'Semanal':
+          const weekStart = new Date(selectedDate);
+          weekStart.setDate(selectedDate.getDate() - selectedDate.getDay());
+          const weekEnd = new Date(weekStart);
+          weekEnd.setDate(weekStart.getDate() + 6);
+          weekEnd.setHours(23, 59, 59, 999);
+          return transactionDate >= weekStart && transactionDate <= weekEnd;
+        
+        case 'Mensual':
+          const monthStart = new Date(selectedDate.getFullYear(), selectedDate.getMonth(), 1);
+          const monthEnd = new Date(selectedDate.getFullYear(), selectedDate.getMonth() + 1, 0);
+          monthEnd.setHours(23, 59, 59, 999);
+          return transactionDate >= monthStart && transactionDate <= monthEnd;
+        
+        case 'Anual':
+          const yearStart = new Date(selectedDate.getFullYear(), 0, 1);
+          const yearEnd = new Date(selectedDate.getFullYear(), 11, 31);
+          yearEnd.setHours(23, 59, 59, 999);
+          return transactionDate >= yearStart && transactionDate <= yearEnd;
+        
+        default: // 'Todo Tiempo'
+          return true;
+      }
+    });
+    
+    const manualIncome = timeFilteredTransactions
       .filter(t => t.type === 'income')
       .reduce((sum, t) => sum + t.amount, 0);
     
-    const expenses = transactions
+    const expenses = timeFilteredTransactions
       .filter(t => t.type === 'expense')
       .reduce((sum, t) => sum + t.amount, 0);
     
     const totalIncome = recordIncome + manualIncome;
     
     // Combine record transactions with manual transactions
-    const recordTransactions = timeFilteredRecords.map(record => ({
-      ticketNumber: record.ticketNumber,
-      amount: mode === 'rentas' 
-        ? (record.fullyPaid ? parseFloat(record.price || 0) : parseFloat(record.adelanto || 0))
-        : parseFloat(record.price || 0),
-      type: 'income',
-      description: `${mode === 'rentas' ? 'Renta' : 'Venta'} - ${record.fullName}`,
-      date: record.createdAt
-    }));
+    const recordTransactions = timeFilteredRecords.map(record => {
+      const isRental = record.rentalDate || record.returnDate;
+      return {
+        ticketNumber: record.ticketNumber,
+        amount: isRental 
+          ? (record.fullyPaid ? parseFloat(record.price || 0) : parseFloat(record.adelanto || 0))
+          : parseFloat(record.price || 0),
+        type: 'income',
+        description: `${isRental ? 'Renta' : 'Venta'} - ${record.fullName}`,
+        date: record.createdAt
+      };
+    });
     
-    const manualTransactions = transactions.map(t => ({
+    const manualTransactions = timeFilteredTransactions.map(t => ({
       ticketNumber: t.id,
       amount: t.amount,
       type: t.type,
@@ -195,7 +273,7 @@ const EstadoPage = ({ mode, records, transactions, onUpdateRecord, onMarkAsRetur
       expenses,
       transactions: allTransactions
     };
-  }, [records, transactions, viewFilter, mode, currentDate]);
+  }, [records, allRecords, transactions, viewFilter, currentDate, filterRecordsByTime]);
 
   const handleStatusChange = (recordId, newStatus) => {
     onUpdateRecord(recordId, { status: newStatus });
@@ -282,6 +360,9 @@ const EstadoPage = ({ mode, records, transactions, onUpdateRecord, onMarkAsRetur
       case 'Anual':
         newDate.setFullYear(currentDate.getFullYear() + direction);
         break;
+      default:
+        // No navigation for 'Todo Tiempo'
+        return;
     }
     
     setCurrentDate(newDate);
@@ -541,12 +622,13 @@ const EstadoPage = ({ mode, records, transactions, onUpdateRecord, onMarkAsRetur
         <div className="finanzas-content">
           <div className="finanzas-summary">
             <div className="summary-item">
-              <div className="summary-label">
-                {mode === 'rentas' ? 'Total Rentas' : 'Total Ventas'}
-              </div>
-              <div className="summary-value">
-                {mode === 'rentas' ? financialSummary.totalRentals : financialSummary.totalPurchases}
-              </div>
+              <div className="summary-label">Total Rentas</div>
+              <div className="summary-value">{financialSummary.totalRentals}</div>
+            </div>
+            
+            <div className="summary-item">
+              <div className="summary-label">Total Ventas</div>
+              <div className="summary-value">{financialSummary.totalPurchases}</div>
             </div>
             
             <div className="summary-item">
